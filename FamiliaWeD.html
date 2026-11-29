@@ -1747,10 +1747,12 @@ body { padding-bottom: 0; }
 <div class="row gap-2">
 <button class="btn" data-variant="secondary" id="btnSyncTest">Testar conexão</button>
 <button class="btn" data-variant="outline" id="btnSyncPend">Enviar pendentes agora</button>
+<button class="btn" data-variant="secondary" id="btnSyncAll">Enviar todos os dados existentes</button>
 <button class="btn" data-variant="outline" id="btnSyncDown">Baixar dados da planilha</button>
 <button class="btn" data-variant="destructive" id="btnSyncOff">Desativar sincronização</button>
 </div>
 <p class="text-sm m-0" id="syncStatus" role="status"></p>
+<p class="text-sm m-0" id="syncProgress" role="status"></p>
 </section>
 </div>
 
@@ -1862,6 +1864,19 @@ body { padding-bottom: 0; }
 <footer class="row gap-2 mt-4" style="justify-content: flex-end;">
 <button class="btn" data-variant="outline" data-dialog-close>Cancelar</button>
 <button class="btn" data-variant="destructive" id="btnConfirmLogout">Sair</button>
+</footer>
+</div>
+</dialog>
+
+<dialog class="dialog" id="dlgSyncAll">
+<div>
+<header>
+<h2 class="text-lg font-bold m-0">Enviar todos os dados?</h2>
+<p class="muted text-sm m-0">Isso enviará todos os lançamentos existentes para a planilha. Continuar?</p>
+</header>
+<footer class="row gap-2 mt-4" style="justify-content: flex-end;">
+<button class="btn" data-variant="outline" data-dialog-close>Cancelar</button>
+<button class="btn" id="btnConfirmSyncAll">Enviar</button>
 </footer>
 </div>
 </dialog>
@@ -2846,6 +2861,50 @@ setSyncStatus('Sincronização desativada.');
 atualizarIndicador();
 });
 window.addEventListener('online', () => { reenviarPendentes().then(atualizarIndicador); });
+document.getElementById('btnSyncAll').addEventListener('click', () => {
+if (!syncAtivo()) { setSyncStatus('Configure e teste a URL primeiro.'); return; }
+document.getElementById('dlgSyncAll').showModal();
+});
+document.getElementById('btnConfirmSyncAll').addEventListener('click', () => {
+document.getElementById('dlgSyncAll').close();
+enviarTodosExistentes();
+});
+}
+function coletarTodosRegistros() {
+const itens = [];
+['despesas','entradas','contracheques','poupanca'].forEach(lista => {
+(db[lista] || []).forEach(x => {
+if (!x) return;
+if (x.id && x.sincronizado) return;
+if (!x.id) x.id = uid();
+itens.push({ lista: lista, item: x });
+});
+});
+return itens;
+}
+function tipoDoRegistro(lista) {
+return lista === 'despesas' ? 'despesa' : lista === 'entradas' ? 'entrada' : lista === 'contracheques' ? 'contracheque' : 'poupanca';
+}
+function enviarTodosExistentes() {
+const itens = coletarTodosRegistros();
+saveDb(db);
+const total = itens.length;
+const prog = document.getElementById('syncProgress');
+if (!total) { prog.textContent = '0 registros enviados'; setSyncStatus('Nada a enviar: todos já estão sincronizados.'); return; }
+let enviados = 0;
+itens.reduce((p, it, i) => p.then(() => {
+prog.textContent = 'Enviando ' + (i + 1) + ' de ' + total + '...';
+const payload = Object.assign({ tipo: tipoDoRegistro(it.lista), enviadoEm: new Date().toISOString() }, it.item);
+return enviarRegistro(payload).then(ok => {
+if (ok) { enviados++; it.item.sincronizado = true; }
+});
+}), Promise.resolve()).then(() => {
+saveDb(db);
+renderAll();
+atualizarIndicador();
+prog.textContent = enviados + ' registros enviados';
+setSyncStatus('Envio concluído.');
+});
 }
 
 document.getElementById('btnConfirmReset').addEventListener('click', () => {

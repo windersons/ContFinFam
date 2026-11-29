@@ -1758,6 +1758,16 @@ body { padding-bottom: 0; }
 
 <div class="card mb-4">
 <header class="p-4 pb-0">
+<h3 class="text-base font-semibold m-0">Recuperar dados do aparelho</h3>
+<p class="muted text-xs m-0">Procura dados salvos em qualquer chave do navegador (inclusive versões antigas). Nada é apagado.</p>
+</header>
+<section class="p-4 stack gap-3">
+<button class="btn btn-block" data-variant="secondary" id="btnRecover">Tentar recuperar dados do aparelho</button>
+</section>
+</div>
+
+<div class="card mb-4">
+<header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Lixeira</h3>
 <p class="muted text-xs m-0">Itens excluídos. Restaure ou apague definitivamente.</p>
 </header>
@@ -1877,6 +1887,20 @@ body { padding-bottom: 0; }
 <footer class="row gap-2 mt-4" style="justify-content: flex-end;">
 <button class="btn" data-variant="outline" data-dialog-close>Cancelar</button>
 <button class="btn" id="btnConfirmSyncAll">Enviar</button>
+</footer>
+</div>
+</dialog>
+
+<dialog class="dialog" id="dlgRecover">
+<div>
+<header>
+<h2 class="text-lg font-bold m-0">Dados encontrados no aparelho</h2>
+<p class="muted text-sm m-0">Confira a quantidade antes de restaurar. Os dados atuais serão mantidos e os registros novos apenas adicionados.</p>
+</header>
+<section class="mt-3"><ul class="text-sm" id="recPreview"></ul></section>
+<footer class="row gap-2 mt-4" style="justify-content: flex-end;">
+<button class="btn" data-variant="outline" data-dialog-close>Cancelar</button>
+<button class="btn" id="btnConfirmRecover">Restaurar</button>
 </footer>
 </div>
 </dialog>
@@ -2064,41 +2088,115 @@ valor: r[5],
 origem: r[2]
 }));
 }
-function loadDb() {
-let parsed = null;
-try {
-const raw = localStorage.getItem(STORAGE_KEY);
-if (raw) {
-const p = JSON.parse(raw);
-if (p && Array.isArray(p.despesas) && Array.isArray(p.entradas) && Array.isArray(p.contracheques)) parsed = p;
+const LEGACY_KEYS = ['controle-familiar-v1', 'controle-familiar', 'controleFamiliar', 'cf_dados', 'cf_db', 'controle-familiar-dados'];
+function normalizaDb(p) {
+const out = {
+despesas: Array.isArray(p.despesas) ? p.despesas : [],
+entradas: Array.isArray(p.entradas) ? p.entradas : [],
+contracheques: Array.isArray(p.contracheques) ? p.contracheques : [],
+poupanca: Array.isArray(p.poupanca) ? p.poupanca : [],
+poupancaInicial: p.poupancaInicial || { data: todayISO(), valor: 0 },
+lixeira: Array.isArray(p.lixeira) ? p.lixeira : []
+};
+return out;
 }
-} catch (e) { /* armazenamento corrompido: recria dados de exemplo */ }
-if (parsed) {
-if (!Array.isArray(parsed.poupanca)) parsed.poupanca = [];
-if (!parsed.poupancaInicial) parsed.poupancaInicial = { data: todayISO(), valor: 0 };
-if (!Array.isArray(parsed.lixeira)) parsed.lixeira = [];
+function temDados(p) {
+return !!p && ['despesas','entradas','contracheques','poupanca'].some(k => Array.isArray(p[k]) && p[k].length);
+}
+function lerChave(key) {
+try {
+const raw = localStorage.getItem(key);
+if (!raw) return null;
+const p = JSON.parse(raw);
+return p && typeof p === 'object' ? p : null;
+} catch (e) { return null; }
+}
+function mesclarPorId(atual, novos) {
+const ids = new Set((atual || []).map(x => x && x.id));
+const extra = (novos || []).filter(x => x && x.id && !ids.has(x.id));
+return (atual || []).concat(extra);
+}
+function mesclarDbSeguro(base, extra) {
+const out = normalizaDb(base);
+['despesas','entradas','contracheques','poupanca','lixeira'].forEach(k => {
+out[k] = mesclarPorId(out[k], extra[k]);
+});
+return out;
+}
+function varrerChavesAntigas() {
+const achados = [];
+try {
+for (let i = 0; i < localStorage.length; i++) {
+const key = localStorage.key(i);
+if (!key || key === STORAGE_KEY) continue;
+const p = lerChave(key);
+if (p && ['despesas','entradas','contracheques','poupanca'].some(k => Array.isArray(p[k]) && p[k].length)) {
+achados.push({ key: key, data: normalizaDb(p) });
+}
+}
+} catch (e) { /* ignora */ }
+return achados;
+}
+function loadDb() {
+const atual = lerChave(STORAGE_KEY);
+let db;
+if (atual && temDados(atual)) {
+db = normalizaDb(atual);
+} else {
+db = null;
+for (const k of LEGACY_KEYS) {
+const p = lerChave(k);
+if (p && temDados(p)) { db = normalizaDb(p); break; }
+}
+if (!db && atual) db = normalizaDb(atual);
+if (!db) db = normalizaDb({});
+}
 if (!localStorage.getItem(MIGRA_FLAG)) {
-migrarCategorias(parsed);
+migrarCategorias(db);
 try { localStorage.setItem(MIGRA_FLAG, '1'); } catch (e) { /* ignora */ }
-saveDb(parsed);
 }
 if (!localStorage.getItem(SEED_FLAG)) {
-const ids = new Set(parsed.despesas.map(d => d.id));
-parsed.despesas = parsed.despesas.concat(seedDespesasPlanilha().filter(d => !ids.has(d.id)));
-try { localStorage.setItem(SEED_FLAG, '1'); } catch (e) { /* ignora */ }
-saveDb(parsed);
-}
-return parsed;
-}
+const semDados = !temDados(db);
+if (semDados) {
 const seeded = seedData();
-seeded.despesas = seedDespesasPlanilha().concat(seeded.despesas);
-try { localStorage.setItem(MIGRA_FLAG, '1'); } catch (e) { /* ignora */ }
-seeded.poupanca = [{ id: uid(), tipo: 'Aporte', data: todayISO(), pessoa: 'Deborah', valor: 300, justificativa: '', obs: 'Reserva mensal' }];
-seeded.poupancaInicial = { data: addMonths(todayISO(), -3), valor: 1500 };
-seeded.lixeira = [];
+db.despesas = seedDespesasPlanilha().concat(seeded.despesas);
+db.entradas = seeded.entradas;
+db.contracheques = seeded.contracheques;
+db.poupanca = [{ id: uid(), tipo: 'Aporte', data: todayISO(), pessoa: 'Deborah', valor: 300, justificativa: '', obs: 'Reserva mensal' }];
+db.poupancaInicial = { data: addMonths(todayISO(), -3), valor: 1500 };
+}
 try { localStorage.setItem(SEED_FLAG, '1'); } catch (e) { /* ignora */ }
-saveDb(seeded);
-return seeded;
+}
+saveDb(db);
+return db;
+}
+function recuperarDados() {
+const achados = varrerChavesAntigas();
+const preview = { despesas: 0, entradas: 0, contracheques: 0, poupanca: 0 };
+achados.forEach(a => {
+Object.keys(preview).forEach(k => { preview[k] += (a.data[k] || []).length; });
+});
+const total = preview.despesas + preview.entradas + preview.contracheques + preview.poupanca;
+if (!total) { window.skipUI.toast('Nenhum dado de despesas, entradas, contracheques ou poupança foi encontrado neste aparelho.', { type: 'error' }); return; }
+document.getElementById('recPreview').innerHTML =
+`<li>Despesas: <strong>${preview.despesas}</strong></li>` +
+`<li>Entradas: <strong>${preview.entradas}</strong></li>` +
+`<li>Contracheques: <strong>${preview.contracheques}</strong></li>` +
+`<li>Poupança: <strong>${preview.poupanca}</strong></li>` +
+`<li class="muted text-xs">Chaves encontradas: ${achados.map(a => esc(a.key)).join(', ')}</li>`;
+state.recuperacao = achados;
+document.getElementById('dlgRecover').showModal();
+}
+function confirmarRecuperacao() {
+const achados = state.recuperacao || [];
+let merged = normalizaDb(db);
+achados.forEach(a => { merged = mesclarDbSeguro(merged, a.data); });
+db = merged;
+saveDb(db);
+state.recuperacao = null;
+document.getElementById('dlgRecover').close();
+renderAll();
+window.skipUI.toast('Dados recuperados e mesclados sem apagar nada.', { type: 'success' });
 }
 function saveDb(data) {
 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); return true; }
@@ -2907,6 +3005,8 @@ setSyncStatus('Envio concluído.');
 });
 }
 
+document.getElementById('btnRecover').addEventListener('click', recuperarDados);
+document.getElementById('btnConfirmRecover').addEventListener('click', confirmarRecuperacao);
 document.getElementById('btnConfirmReset').addEventListener('click', () => {
 db = { despesas: [], entradas: [], contracheques: [], poupanca: [], poupancaInicial: { data: todayISO(), valor: 0 }, lixeira: [] };
 saveDb(db);

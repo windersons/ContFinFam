@@ -1368,17 +1368,10 @@ body { padding-bottom: 0; }
 <span class="badge" data-variant="outline" id="incCounter">0 registros</span>
 </div>
 
-<div class="shell-grid cols-2 gap-3 mb-4">
-<div class="hero">
+<div class="hero mb-4">
 <div class="hero-label">Entradas do mês selecionado</div>
 <div class="hero-value pv" id="incMonthTotal">R$ 0,00</div>
-<div class="muted text-xs">Mês escolhido no formulário abaixo</div>
-</div>
-<div class="hero">
-<div class="hero-label">Total geral</div>
-<div class="hero-value pv" id="incGrandTotal">R$ 0,00</div>
-<div class="muted text-xs">Todas as entradas já registradas</div>
-</div>
+<div class="muted text-xs">Total de entradas do mês escolhido acima</div>
 </div>
 
 <div class="card mb-4" id="cardEntrada">
@@ -1428,7 +1421,7 @@ body { padding-bottom: 0; }
 <div class="card">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Entradas por mês</h3>
-<p class="muted text-xs m-0">Lista completa com totais por mês e total geral.</p>
+<p class="muted text-xs m-0">Lista completa com totais por mês.</p>
 </header>
 <section class="p-4 pt-2 pv" id="incList"></section>
 </div>
@@ -1869,7 +1862,7 @@ Controle Familiar • Dados salvos localmente no seu aparelho • Funciona offli
 <script>
 (function () {
 // ALTERE AQUI a senha
-const SENHA_CORRETA = 'HuViDaBi@0702';
+const SENHA_CORRETA = 'familia2026';
 const AUTH_KEY = 'cf_autenticado';
 const PRIV_KEY = 'cf_privacidade';
 const STORAGE_KEY = 'controle-familiar-v1';
@@ -2154,9 +2147,7 @@ return `<div class="day-head"><strong>${dayLabel(dia)}</strong><span class="badg
 function renderEntradas() {
 const cm = getMesAba('entradas');
 const doMes = db.entradas.filter(e => e.mes === cm).reduce((s, e) => s + e.valor, 0);
-const geral = db.entradas.reduce((s, e) => s + e.valor, 0);
 document.getElementById('incMonthTotal').textContent = fmt(doMes);
-document.getElementById('incGrandTotal').textContent = fmt(geral);
 document.getElementById('incCounter').textContent = db.entradas.length + ' registros';
 const meses = [...new Set(db.entradas.map(e => e.mes))].sort().reverse();
 const list = document.getElementById('incList');
@@ -2174,7 +2165,7 @@ const rows = itens.map(e => `
 </div></div>
 </div>`).join('');
 return `<div class="day-head"><strong>${monthLabel(m)}</strong><span class="badge" data-variant="secondary">Total ${fmt(tot)}</span></div>${rows}`;
-}).join('') + `<div class="row between mt-3 font-bold"><span>Total geral</span><span class="accent">${fmt(geral)}</span></div>`;
+}).join('');
 }
 
 function renderContracheques() {

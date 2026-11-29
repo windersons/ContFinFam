@@ -1038,6 +1038,10 @@ html.locked body > nav,
 html.locked body > footer,
 html.locked body > dialog { display: none !important; }
 html.locked .lock-screen { display: flex !important; }
+.app-header .btn[data-variant="ghost"] { color: #ffffff; border-color: rgba(255,255,255,0.45); }
+.app-header .btn[data-variant="ghost"]:hover { background: rgba(255,255,255,0.14); }
+.app-header .btn[data-variant="ghost"]:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.lock-info-ok { color: #0b3a2c; font-weight: 600; }
 .lock-screen { display: none; }
 :root {
 --accent: #0f4c3a;
@@ -1143,6 +1147,15 @@ padding: 18px;
 .lanc-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .badge-fixa { background: #fde9c8; color: #6b3f00; }
 .trash-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 6px; margin-bottom: 10px; }
+.pay-badge { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.pay-paga { background: #d9f2e4; color: #0b5a2f; }
+.pay-aberto { background: #dcebfa; color: #123e6b; }
+.pay-vencida { background: #fbdcdc; color: #8a1616; }
+.pay-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.pay-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+@media (min-width: 720px) { .pay-kpis { grid-template-columns: repeat(4, 1fr); } }
+.pay-kpis .card { padding: 12px; }
+.pay-kpis .big-num { font-size: 1.3rem; }
 .edit-banner { background: #fff4d6; color: #5c3b00; border-radius: var(--radius); padding: 8px 12px; font-size: 0.85rem; font-weight: 600; }
 .poup-saldo-ok { color: #0f6b3a; }
 .poup-bar { display: grid; grid-template-columns: 70px 1fr 110px; gap: 8px; align-items: center; font-size: 0.85rem; margin-bottom: 8px; }
@@ -1168,6 +1181,7 @@ body { padding-bottom: 0; }
 <input class="input" type="password" id="lockPass" autocomplete="current-password" required>
 </div>
 <p class="lock-error" id="lockError" role="alert"></p>
+<p class="lock-info-ok text-xs" id="lockInfo" role="status" style="display:none;"></p>
 <button type="submit" class="btn btn-block">Entrar</button>
 </form>
 </div>
@@ -1181,6 +1195,7 @@ body { padding-bottom: 0; }
 </div>
 <div class="row gap-2 no-print">
 <span class="badge" data-variant="secondary" id="monthBadge">Mês atual</span>
+<button class="btn" data-variant="ghost" data-size="sm" id="btnHeaderLogout" aria-label="Sair" title="Sair"><span aria-hidden="true">⏻</span> Sair</button>
 </div>
 </div>
 </div>
@@ -1208,6 +1223,12 @@ body { padding-bottom: 0; }
 <div class="hero-label">Total de despesas do mês</div>
 <div class="hero-value" id="expMonthTotal">R$ 0,00</div>
 <div class="muted text-xs" id="expMonthCaption">Soma de todos os lançamentos do mês atual</div>
+</div>
+<div class="pay-kpis">
+<div class="card"><div class="hero-label">Total pago</div><div class="big-num pos" id="kpiPago">R$ 0,00</div></div>
+<div class="card"><div class="hero-label">Em aberto</div><div class="big-num" id="kpiAberto">R$ 0,00</div></div>
+<div class="card"><div class="hero-label">Vencidas</div><div class="big-num neg" id="kpiVencida">R$ 0,00</div></div>
+<div class="card"><div class="hero-label">Total do mês</div><div class="big-num" id="kpiTotal">R$ 0,00</div></div>
 </div>
 
 <div class="card mb-4">
@@ -1255,6 +1276,14 @@ body { padding-bottom: 0; }
 </select>
 <span class="muted text-xs">Fixa se repete todo mês.</span>
 </div>
+<div class="field">
+<label for="dStatus">Status de pagamento</label>
+<select class="input" id="dStatus">
+<option value="aberto">Em aberto</option>
+<option value="paga">Paga</option>
+</select>
+<span class="muted text-xs">Vencida é calculada pela data.</span>
+</div>
 <div class="field" id="fixaBox" style="grid-column: 1 / -1; display:none;">
 <div class="pay-box">
 <span class="font-semibold text-sm">É temporária ou permanente?</span>
@@ -1299,7 +1328,15 @@ body { padding-bottom: 0; }
 <span class="badge" data-variant="secondary" id="expDaysBadge">0 dias</span>
 </div>
 </header>
-<section class="p-4 pt-2" id="expList"></section>
+<section class="p-4 pt-2">
+<div class="pay-filter" id="payFilter" role="group" aria-label="Filtrar por status">
+<button class="btn" data-variant="secondary" data-size="sm" data-pf="todas" aria-pressed="true">Todas</button>
+<button class="btn" data-variant="outline" data-size="sm" data-pf="paga" aria-pressed="false">Pagas</button>
+<button class="btn" data-variant="outline" data-size="sm" data-pf="aberto" aria-pressed="false">Em aberto</button>
+<button class="btn" data-variant="outline" data-size="sm" data-pf="vencida" aria-pressed="false">Vencidas</button>
+</div>
+</section>
+<section class="p-4 pt-0" id="expList"></section>
 </div>
 </section>
 
@@ -1511,6 +1548,8 @@ body { padding-bottom: 0; }
 <div class="row gap-2 mt-3">
 <span class="badge" data-variant="secondary" id="resEntradas">Entradas: R$ 0,00</span>
 <span class="badge" data-variant="outline" id="resDespesas">Despesas: R$ 0,00</span>
+<span class="badge" data-variant="secondary" id="resPagas">Despesas pagas: R$ 0,00</span>
+<span class="badge" data-variant="outline" id="resAbertas">Despesas em aberto (inclui vencidas): R$ 0,00</span>
 </div>
 <div class="row gap-2 mt-3">
 <span class="badge" data-variant="outline" id="resAportes">Aportes do mês: R$ 0,00</span>
@@ -1740,7 +1779,7 @@ body { padding-bottom: 0; }
 </section>
 </div>
 <div class="logout-wrap">
-<button class="btn" data-variant="ghost" data-size="sm" id="btnLogout">Sair</button>
+<button class="btn" data-variant="destructive" data-size="sm" id="btnLogout">Sair do aplicativo</button>
 </div>
 </section>
 
@@ -1783,6 +1822,19 @@ body { padding-bottom: 0; }
 </div>
 </dialog>
 
+<dialog class="dialog" id="dlgLogout">
+<div>
+<header>
+<h2 class="text-lg font-bold m-0">Deseja sair?</h2>
+<p class="muted text-sm m-0">Os dados permanecem salvos neste aparelho.</p>
+</header>
+<footer class="row gap-2 mt-4" style="justify-content: flex-end;">
+<button class="btn" data-variant="outline" data-dialog-close>Cancelar</button>
+<button class="btn" data-variant="destructive" id="btnConfirmLogout">Sair</button>
+</footer>
+</div>
+</dialog>
+
 <dialog class="dialog" id="dlgReset">
 <div>
 <header>
@@ -1803,7 +1855,7 @@ Controle Familiar • Dados salvos localmente no seu aparelho • Funciona offli
 <script>
 (function () {
 // ALTERE AQUI a senha
-const SENHA_CORRETA = 'HuViDaBi@0702';
+const SENHA_CORRETA = 'familia2026';
 const AUTH_KEY = 'cf_autenticado';
 const STORAGE_KEY = 'controle-familiar-v1';
 const SEED_DESPESAS = [
@@ -1987,6 +2039,7 @@ function resetDespForm() {
 state.editing = null;
 document.getElementById('dValor').value = '';
 document.getElementById('dDescricao').value = '';
+document.getElementById('dStatus').value = 'aberto';
 document.getElementById('dTipoDesp').value = 'Variável';
 document.querySelector('input[name="dFixaTipo"][value="permanente"]').checked = true;
 document.getElementById('dFixaMeses').value = 2;
@@ -2004,12 +2057,30 @@ sel.innerHTML = lista.map(x => `<option>${esc(x)}</option>`).join('');
 help.textContent = tipo === 'PIX' ? 'Conta bancária de onde saiu o PIX.' : 'Cartão usado na compra.';
 }
 
+function statusPagamento(d) {
+if (d.pago) return 'paga';
+return d.data < todayISO() ? 'vencida' : 'aberto';
+}
+function rotuloStatus(s) {
+if (s === 'paga') return ['Paga', 'pay-paga'];
+if (s === 'vencida') return ['Vencida', 'pay-vencida'];
+return ['A vencer', 'pay-aberto'];
+}
+const payFilterState = { value: 'todas' };
 function renderDespesas() {
 const cm = getMesAba('despesas');
-const itens = db.despesas.filter(d => d.data.startsWith(cm));
-const total = itens.reduce((s, d) => s + d.valor, 0);
+const doMes = db.despesas.filter(d => d.data.startsWith(cm));
+const total = doMes.reduce((s, d) => s + d.valor, 0);
+const pago = doMes.filter(d => d.pago).reduce((s, d) => s + d.valor, 0);
+const vencida = doMes.filter(d => !d.pago && d.data < todayISO()).reduce((s, d) => s + d.valor, 0);
+const aberto = doMes.filter(d => !d.pago && d.data >= todayISO()).reduce((s, d) => s + d.valor, 0);
+document.getElementById('kpiPago').textContent = fmt(pago);
+document.getElementById('kpiAberto').textContent = fmt(aberto);
+document.getElementById('kpiVencida').textContent = fmt(vencida);
+document.getElementById('kpiTotal').textContent = fmt(total);
 document.getElementById('expMonthTotal').textContent = fmt(total);
-document.getElementById('expMonthCaption').textContent = `${itens.length} lançamentos em ${monthLabel(cm)}`;
+document.getElementById('expMonthCaption').textContent = `${doMes.length} lançamentos em ${monthLabel(cm)}`;
+const itens = doMes.filter(d => payFilterState.value === 'todas' || statusPagamento(d) === payFilterState.value);
 document.getElementById('expCounter').textContent = itens.length + ' lançamentos';
 const grupos = {};
 itens.forEach(d => { (grupos[d.data] = grupos[d.data] || []).push(d); });
@@ -2022,21 +2093,27 @@ return;
 }
 list.innerHTML = dias.map(dia => {
 const soma = grupos[dia].reduce((s, d) => s + d.valor, 0);
-const rows = grupos[dia].map(d => `
+const rows = grupos[dia].map(d => {
+const st = statusPagamento(d);
+const [rot, cls] = rotuloStatus(st);
+return `
 <div class="lanc-row">
 <div class="info">
 <strong>${esc(d.categoria)} · ${esc(d.descricao || d.detalhe)}</strong>
+<span class="row gap-1 mt-1"><span class="pay-badge ${cls}">${rot}</span></span>
 <span class="muted text-xs">${esc(d.pessoa)}${d.tipo ? ' · ' + esc(d.tipo) : ''}${d.detalhe ? ' · ' + esc(d.detalhe) : ''}${d.origem ? ' · <span class="badge" data-variant="outline">' + esc(d.origem) + '</span>' : ''}</span>
 <span class="row gap-1 mt-1">${d.fixa ? '<span class="badge badge-fixa">Fixa</span>' : ''}${d.fixa && d.fixaTemp ? '<span class="badge" data-variant="outline">Fixa temporária (' + d.fixaMeses + ' meses)</span>' : ''}</span>
 </div>
 <div class="row gap-2 items-center">
 <span class="font-semibold mono">${fmt(d.valor)}</span>
 <div class="lanc-actions">
+<button class="btn" data-variant="${d.pago ? 'secondary' : 'outline'}" data-size="sm" data-pay="${d.id}" aria-pressed="${d.pago ? 'true' : 'false'}">${d.pago ? 'Desmarcar' : 'Pagar'}</button>
 <button class="btn" data-variant="ghost" data-size="sm" data-edit="despesas:${d.id}">Editar</button>
 <button class="btn" data-variant="ghost" data-size="sm" data-del="despesas:${d.id}">Excluir</button>
 </div>
 </div>
-</div>`).join('');
+</div>`;
+}).join('');
 return `<div class="day-head"><strong>${dayLabel(dia)}</strong><span class="badge" data-variant="secondary">Total do dia ${fmt(soma)}</span></div>${rows}`;
 }).join('');
 }
@@ -2123,6 +2200,9 @@ saldoEl.className = 'hero-value ' + (saldo >= 0 ? 'pos' : 'neg');
 document.getElementById('resSaldoCaption').textContent = `Entradas menos despesas de ${monthLabel(mes)}`;
 document.getElementById('resEntradas').textContent = 'Entradas: ' + fmt(totEnt);
 document.getElementById('resDespesas').textContent = 'Despesas: ' + fmt(totDesp);
+const totPagas = desp.filter(d => d.pago).reduce((s, d) => s + d.valor, 0);
+document.getElementById('resPagas').textContent = 'Despesas pagas: ' + fmt(totPagas);
+document.getElementById('resAbertas').textContent = 'Despesas em aberto (inclui vencidas): ' + fmt(totDesp - totPagas);
 const aportesMes = db.poupanca.filter(p => p.tipo === 'Aporte' && p.data.startsWith(mes)).reduce((s, p) => s + p.valor, 0);
 const retMes = db.poupanca.filter(p => p.tipo === 'Retirada' && p.data.startsWith(mes)).reduce((s, p) => s + p.valor, 0);
 document.getElementById('resAportes').textContent = 'Aportes do mês: ' + fmt(aportesMes);
@@ -2300,6 +2380,15 @@ function makeId() { return uid(); }
 function bindForms() {
 document.getElementById('dData').value = dataPadraoParaMes(getMesAba('despesas'));
 setDespFixaUI();
+document.querySelectorAll('#payFilter [data-pf]').forEach(b => b.addEventListener('click', () => {
+payFilterState.value = b.dataset.pf;
+document.querySelectorAll('#payFilter [data-pf]').forEach(x => {
+const on = x === b;
+x.dataset.variant = on ? 'secondary' : 'outline';
+x.setAttribute('aria-pressed', on ? 'true' : 'false');
+});
+renderDespesas();
+}));
 document.getElementById('eMes').value = getMesAba('entradas');
 document.getElementById('cMes').value = getMesAba('contracheques');
 bindPickers();
@@ -2321,6 +2410,7 @@ document.getElementById('dTipo').value = item.tipo || 'PIX';
 updateDetalheOptions();
 document.getElementById('dDetalhe').value = item.detalhe;
 document.getElementById('dDescricao').value = item.descricao || '';
+document.getElementById('dStatus').value = item.pago ? 'paga' : 'aberto';
 document.getElementById('dValor').value = item.valor;
 document.getElementById('dTipoDesp').value = item.fixa ? 'Fixa' : 'Variável';
 const temp = !!(item.fixa && item.fixaTemp);
@@ -2396,6 +2486,7 @@ const data = document.getElementById('dData').value || todayISO();
 if (valor <= 0) { window.skipUI.toast('Informe um valor maior que zero.', { type: 'error' }); return; }
 const fixa = document.getElementById('dTipoDesp').value === 'Fixa';
 const temp = fixa && document.querySelector('input[name="dFixaTipo"]:checked').value === 'temporaria';
+const pagoNovo = document.getElementById('dStatus').value === 'paga';
 let meses = parseInt(document.getElementById('dFixaMeses').value, 10);
 if (temp && (!isFinite(meses) || meses < 2)) { window.skipUI.toast('Informe pelo menos 2 meses para a despesa temporária.', { type: 'error' }); return; }
 const dados = {
@@ -2406,6 +2497,7 @@ tipo: document.getElementById('dTipo').value,
 detalhe: document.getElementById('dDetalhe').value,
 descricao: document.getElementById('dDescricao').value.trim(),
 valor,
+pago: pagoNovo,
 fixa,
 fixaTemp: temp,
 fixaMeses: temp ? meses : 0
@@ -2512,6 +2604,17 @@ return `${item.tipo} de ${fmt(item.valor)} (${dayLabel(item.data)}) de ${item.pe
 }
 
 document.querySelector('main').addEventListener('click', (e) => {
+const pay = e.target.closest('[data-pay]');
+if (pay) {
+const item = db.despesas.find(x => x.id === pay.dataset.pay);
+if (item) {
+item.pago = !item.pago;
+saveDb(db);
+renderAll();
+window.skipUI.toast(item.pago ? 'Despesa marcada como paga.' : 'Despesa voltou para em aberto.', { type: 'success' });
+}
+return;
+}
 const ed = e.target.closest('[data-edit]');
 if (ed) { const [list, id] = ed.dataset.edit.split(':'); editar(list, id); return; }
 const del = e.target.closest('[data-del]');
@@ -2583,8 +2686,8 @@ window.skipUI.toast('Backup JSON gerado!', { type: 'success' });
 });
 
 document.getElementById('btnExportCsv').addEventListener('click', () => {
-const linhas = [['Tipo','Data/Mês','Pessoa','Categoria/Tipo','Detalhe/Rubrica','Descrição','Valor']];
-db.despesas.forEach(d => linhas.push(['Despesa', d.data, d.pessoa, d.categoria, d.detalhe, d.descricao, d.valor.toFixed(2).replace('.', ',')]));
+const linhas = [['Tipo','Data/Mês','Pessoa','Categoria/Tipo','Detalhe/Rubrica','Descrição','Valor','Status Pagamento']];
+db.despesas.forEach(d => linhas.push(['Despesa', d.data, d.pessoa, d.categoria, d.detalhe, d.descricao, d.valor.toFixed(2).replace('.', ','), d.pago ? 'Paga' : 'Em aberto']));
 db.entradas.forEach(e => linhas.push(['Entrada', e.mes, e.pessoa, e.tipo, '', e.obs, e.valor.toFixed(2).replace('.', ',')]));
 db.contracheques.forEach(c => linhas.push(['Contracheque', c.mes, c.pessoa, c.tipo, c.rubrica, c.obs, c.valor.toFixed(2).replace('.', ',')]));
 db.poupanca.forEach(p => linhas.push(['Poupança', p.data, p.pessoa, p.tipo === 'Aporte' ? 'Aporte' : 'Retirada', p.tipo, [p.justificativa, p.obs].filter(Boolean).join(' | '), p.valor.toFixed(2).replace('.', ',')]));
@@ -2664,16 +2767,27 @@ const val = document.getElementById('lockPass').value;
 if (val === SENHA_CORRETA) {
 try { localStorage.setItem(AUTH_KEY, '1'); } catch (err) { /* sem armazenamento: sessão só nesta aba */ }
 document.getElementById('lockError').textContent = '';
+document.getElementById('lockInfo').style.display = 'none';
 esconderLock();
 } else {
 document.getElementById('lockError').textContent = 'Senha incorreta';
 document.getElementById('lockPass').select();
 }
 });
-document.getElementById('btnLogout').addEventListener('click', () => {
+function pedirLogout() {
+document.getElementById('dlgLogout').showModal();
+}
+function executarLogout() {
 try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* ignora */ }
+document.getElementById('dlgLogout').close();
 mostrarLock();
-});
+const info = document.getElementById('lockInfo');
+info.textContent = 'Sessão encerrada';
+info.style.display = '';
+}
+document.getElementById('btnLogout').addEventListener('click', pedirLogout);
+document.getElementById('btnHeaderLogout').addEventListener('click', pedirLogout);
+document.getElementById('btnConfirmLogout').addEventListener('click', executarLogout);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

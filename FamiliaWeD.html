@@ -1041,8 +1041,7 @@ html.locked .lock-screen { display: flex !important; }
 .app-header .btn[data-variant="ghost"] { color: #ffffff; border-color: rgba(255,255,255,0.45); }
 html.privacy .pv { filter: blur(7px); user-select: none; transition: filter 0.2s ease; }
 .pv { transition: filter 0.2s ease; }
-html.privacy input.input, html.privacy select.input { filter: blur(6px); }
-html.privacy input.input:focus, html.privacy select.input:focus { filter: none; }
+html.privacy .card form input, html.privacy .card form select { filter: none !important; }
 .eye-btn { font-size: 1.1rem; line-height: 1; min-width: 40px; }
 .app-header .btn[data-variant="ghost"]:hover { background: rgba(255,255,255,0.14); }
 .app-header .btn[data-variant="ghost"]:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
@@ -1163,6 +1162,12 @@ padding: 18px;
 .pay-kpis .big-num { font-size: 1.3rem; }
 .edit-banner { background: #fff4d6; color: #5c3b00; border-radius: var(--radius); padding: 8px 12px; font-size: 0.85rem; font-weight: 600; }
 .poup-saldo-ok { color: #0f6b3a; }
+.fab-add { position: fixed; right: 16px; bottom: 80px; z-index: 60; width: 56px; height: 56px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-contrast); font-size: 2rem; line-height: 1; box-shadow: 0 6px 18px rgba(0,0,0,0.28); cursor: pointer; display: none; align-items: center; justify-content: center; transition: transform 0.15s ease; }
+.fab-add:hover { transform: scale(1.06); }
+.fab-add:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+.fab-add.show { display: flex; }
+html.privacy .fab-add { filter: blur(6px); pointer-events: none; }
+.form-flash { outline: 3px solid #f2b705; outline-offset: 4px; transition: outline-color 1.2s ease; }
 .poup-bar { display: grid; grid-template-columns: 70px 1fr 110px; gap: 8px; align-items: center; font-size: 0.85rem; margin-bottom: 8px; }
 .poup-bar .bar-track { height: 12px; }
 @media (min-width: 720px) {
@@ -1170,7 +1175,7 @@ padding: 18px;
 .grid-form.two { grid-template-columns: 1fr 1fr; }
 }
 @media print {
-.tabbar, .app-header .inline-actions, .no-print, dialog { display: none !important; }
+.tabbar, .fab-add, .app-header .inline-actions, .no-print, dialog { display: none !important; }
 body { padding-bottom: 0; }
 .view { display: block !important; }
 }
@@ -1237,12 +1242,12 @@ body { padding-bottom: 0; }
 <div class="card"><div class="hero-label">Total do mês</div><div class="big-num pv" id="kpiTotal">R$ 0,00</div></div>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4" id="cardDespesa">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Novo lançamento</h3>
 <p class="muted text-xs m-0">Preencha os campos e toque em Lançar.</p>
 </header>
-<section class="p-4 pv">
+<section class="p-4">
 <form id="formDespesa" class="grid-form two" novalidate>
 <div class="field">
 <label for="dData">Data</label>
@@ -1376,7 +1381,7 @@ body { padding-bottom: 0; }
 </div>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4" id="cardEntrada">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Nova entrada</h3>
 <p class="muted text-xs m-0">Registre o valor recebido no mês de competência.</p>
@@ -1463,7 +1468,7 @@ body { padding-bottom: 0; }
 </div>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4" id="cardCont">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Novo item de contracheque</h3>
 <p class="muted text-xs m-0">Lance cada rubrica do holerite separadamente.</p>
@@ -1616,7 +1621,7 @@ body { padding-bottom: 0; }
 </div>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4" id="cardPoupInicial">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Saldo inicial</h3>
 <p class="muted text-xs m-0">Valor que a poupança tinha na data informada.</p>
@@ -1638,7 +1643,7 @@ body { padding-bottom: 0; }
 </section>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4" id="cardAporte">
 <header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Lançar aporte</h3>
 <p class="muted text-xs m-0">Dinheiro colocado na poupança.</p>
@@ -1791,6 +1796,8 @@ body { padding-bottom: 0; }
 </section>
 
 </main>
+
+
 
 <nav class="tabbar no-print" role="tablist" aria-label="Navegação principal">
 <button role="tab" data-tab="despesas" aria-selected="true"><span class="ico">🧾</span>Despesas</button>
@@ -2047,6 +2054,7 @@ db[list] = db[list].filter(x => x.id !== item.id);
 
 function setTab(name) {
 state.tab = name;
+atualizarFab();
 renderPickers();
 document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'));
 document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
@@ -2402,6 +2410,37 @@ return ym + '-' + String(Math.min(dia, last)).padStart(2, '0');
 
 function makeId() { return uid(); }
 
+const FAB_TARGETS = {
+despesas: { card: 'cardDespesa', input: 'dValor' },
+entradas: { card: 'cardEntrada', input: 'eValor' },
+contracheques: { card: 'cardCont', input: 'cValor' },
+poupanca: { card: 'cardAporte', input: 'aValor' }
+};
+function atualizarFab() {}
+function abrirNovoLancamento() {
+const alvo = FAB_TARGETS[state.tab];
+if (!alvo) return;
+const ym = getMesAba(state.tab);
+if (state.tab === 'despesas') {
+if (!state.editing) resetDespForm();
+document.getElementById('dData').value = state.editing ? document.getElementById('dData').value : dataPadraoParaMes(ym);
+} else if (state.tab === 'entradas') {
+document.getElementById('eMes').value = ym;
+} else if (state.tab === 'contracheques') {
+document.getElementById('cMes').value = ym;
+} else if (state.tab === 'poupanca') {
+document.getElementById('aData').value = state.editing ? document.getElementById('aData').value : dataPadraoParaMes(ym);
+}
+const card = document.getElementById(alvo.card);
+card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+card.classList.add('form-flash');
+setTimeout(() => card.classList.remove('form-flash'), 1400);
+setTimeout(() => document.getElementById(alvo.input).focus({ preventScroll: true }), 350);
+}
+function mensagemSalvo() {
+window.skipUI.toast('Lançamento salvo', { type: 'success' });
+}
+
 function bindForms() {
 document.getElementById('dData').value = dataPadraoParaMes(getMesAba('despesas'));
 setDespFixaUI();
@@ -2534,7 +2573,7 @@ criarDespesasFixas(Object.assign({}, dados, { id: '' }));
 if (saveDb(db)) {
 resetDespForm();
 renderAll();
-window.skipUI.toast(modo === 'edit' ? 'Despesa atualizada!' : (fixa ? 'Despesa fixa lançada para os meses seguintes!' : 'Despesa lançada com sucesso!'), { type: 'success' });
+if (modo === 'edit') window.skipUI.toast('Despesa atualizada!', { type: 'success' }); else mensagemSalvo();
 }
 });
 
@@ -2559,7 +2598,7 @@ document.getElementById('eValor').value = '';
 document.getElementById('eObs').value = '';
 document.getElementById('btnEntSubmit').textContent = 'Lançar entrada';
 renderAll();
-window.skipUI.toast(modo === 'edit' ? 'Entrada atualizada!' : 'Entrada registrada!', { type: 'success' });
+if (modo === 'edit') window.skipUI.toast('Entrada atualizada!', { type: 'success' }); else mensagemSalvo();
 }
 });
 
@@ -2582,7 +2621,7 @@ document.getElementById('cValor').value = '';
 document.getElementById('cObs').value = '';
 document.getElementById('btnCqSubmit').textContent = 'Lançar no contracheque';
 renderAll();
-window.skipUI.toast(modo === 'edit' ? 'Item atualizado!' : 'Item de contracheque lançado!', { type: 'success' });
+if (modo === 'edit') window.skipUI.toast('Item atualizado!', { type: 'success' }); else mensagemSalvo();
 }
 });
 
@@ -2612,13 +2651,14 @@ document.getElementById(pref + 'Obs').value = '';
 if (tipo === 'Retirada') document.getElementById('rJust').value = '';
 document.getElementById(tipo === 'Aporte' ? 'btnAporteSubmit' : 'btnRetiradaSubmit').textContent = tipo === 'Aporte' ? 'Lançar aporte' : 'Lançar retirada';
 renderAll();
-window.skipUI.toast(modo === 'edit' ? 'Movimentação atualizada!' : (tipo === 'Aporte' ? 'Aporte lançado!' : 'Retirada lançada!'), { type: 'success' });
+if (modo === 'edit') window.skipUI.toast('Movimentação atualizada!', { type: 'success' }); else mensagemSalvo();
 return true;
 }
 document.getElementById('formAporte').addEventListener('submit', (e) => { e.preventDefault(); lancarMovimento('Aporte'); });
 document.getElementById('formRetirada').addEventListener('submit', (e) => { e.preventDefault(); lancarMovimento('Retirada'); });
 
 document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
 
 
 function describeItem(list, item) {

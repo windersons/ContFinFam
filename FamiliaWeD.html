@@ -1162,6 +1162,9 @@ padding: 18px;
 .pay-kpis .big-num { font-size: 1.3rem; }
 .edit-banner { background: #fff4d6; color: #5c3b00; border-radius: var(--radius); padding: 8px 12px; font-size: 0.85rem; font-weight: 600; }
 .poup-saldo-ok { color: #0f6b3a; }
+.sync-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: #f2b705; margin-left: 6px; vertical-align: middle; }
+.sync-badge-ok { background: #d9f2e4; color: #0b5a2f; }
+.sync-badge-pend { background: #fff4d6; color: #5c3b00; }
 .fab-add { position: fixed; right: 16px; bottom: 80px; z-index: 60; width: 56px; height: 56px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-contrast); font-size: 2rem; line-height: 1; box-shadow: 0 6px 18px rgba(0,0,0,0.28); cursor: pointer; display: none; align-items: center; justify-content: center; transition: transform 0.15s ease; }
 .fab-add:hover { transform: scale(1.06); }
 .fab-add:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
@@ -1205,6 +1208,7 @@ body { padding-bottom: 0; }
 </div>
 <div class="row gap-2 no-print">
 <span class="badge" data-variant="secondary" id="monthBadge">Mês atual</span>
+<span class="badge sync-badge-ok" id="syncBadge" role="status">Sincronizado</span>
 <button class="btn eye-btn" data-variant="ghost" data-size="sm" id="btnPrivacy" aria-label="Alternar modo privacidade" aria-pressed="true" title="Mostrar ou ocultar valores"><span id="eyeIco" aria-hidden="true">🙈</span></button>
 <button class="btn" data-variant="ghost" data-size="sm" id="btnHeaderLogout" aria-label="Sair" title="Sair"><span aria-hidden="true">⏻</span> Sair</button>
 </div>
@@ -1732,6 +1736,26 @@ body { padding-bottom: 0; }
 
 <div class="card mb-4">
 <header class="p-4 pb-0">
+<h3 class="text-base font-semibold m-0">Sincronização com Google Sheets</h3>
+<p class="muted text-xs m-0">Opcional. Sem URL configurada o app funciona só neste aparelho.</p>
+</header>
+<section class="p-4 stack gap-3">
+<div class="field">
+<label for="syncUrl">URL da planilha (Web App)</label>
+<input class="input" type="url" id="syncUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+</div>
+<div class="row gap-2">
+<button class="btn" data-variant="secondary" id="btnSyncTest">Testar conexão</button>
+<button class="btn" data-variant="outline" id="btnSyncPend">Enviar pendentes agora</button>
+<button class="btn" data-variant="outline" id="btnSyncDown">Baixar dados da planilha</button>
+<button class="btn" data-variant="destructive" id="btnSyncOff">Desativar sincronização</button>
+</div>
+<p class="text-sm m-0" id="syncStatus" role="status"></p>
+</section>
+</div>
+
+<div class="card mb-4">
+<header class="p-4 pb-0">
 <h3 class="text-base font-semibold m-0">Lixeira</h3>
 <p class="muted text-xs m-0">Itens excluídos. Restaure ou apague definitivamente.</p>
 </header>
@@ -1862,7 +1886,7 @@ Controle Familiar • Dados salvos localmente no seu aparelho • Funciona offli
 <script>
 (function () {
 // ALTERE AQUI a senha
-const SENHA_CORRETA = 'HuViDaBi@0702';
+const SENHA_CORRETA = 'familia2026';
 const AUTH_KEY = 'cf_autenticado';
 const PRIV_KEY = 'cf_privacidade';
 const STORAGE_KEY = 'controle-familiar-v1';
@@ -1872,6 +1896,64 @@ const SEED_DESPESAS = [
 ];
 const SEED_MESES = { 'NOV/2026':'2026-11','DEZ/2026':'2026-12','JAN/2027':'2027-01','FEV/2027':'2027-02','MAR/2027':'2027-03','ABR/2027':'2027-04','MAI/2027':'2027-05','JUN/2027':'2027-06' };
 const SEED_FLAG = 'cf_seed_v1';
+const SYNC_URL_KEY = 'cf_sync_url';
+const SYNC_QUEUE_KEY = 'cf_sync_queue';
+const SYNC_ON_KEY = 'cf_sync_on';
+function getSyncUrl() { try { return (localStorage.getItem(SYNC_URL_KEY) || '').trim(); } catch (e) { return ''; } }
+function syncAtivo() { return !!getSyncUrl() && localStorage.getItem(SYNC_ON_KEY) !== '0'; }
+function getQueue() { try { return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY)) || []; } catch (e) { return []; } }
+function setQueue(q) { try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(q)); } catch (e) { /* ignora */ } atualizarIndicador(); }
+function atualizarIndicador() {
+const b = document.getElementById('syncBadge');
+if (!b) return;
+const n = getQueue().length;
+b.textContent = n ? n + ' pendentes' : 'Sincronizado';
+b.className = 'badge ' + (n ? 'sync-badge-pend' : 'sync-badge-ok');
+}
+function setSyncStatus(msg) { const el = document.getElementById('syncStatus'); if (el) el.textContent = msg; }
+function enviarRegistro(payload) {
+if (!syncAtivo()) return Promise.resolve(false);
+return fetch(getSyncUrl(), { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) })
+.then(() => true).catch(() => false);
+}
+function registrarEnvio(tipo, registro) {
+const payload = Object.assign({ tipo: tipo, enviadoEm: new Date().toISOString() }, registro);
+if (!syncAtivo()) return;
+enviarRegistro(payload).then(ok => {
+if (!ok) { const q = getQueue(); q.push(payload); setQueue(q); }
+else { marcarSincronizado(registro.id); }
+});
+}
+function marcarSincronizado(id) {
+let mudou = false;
+['despesas','entradas','contracheques','poupanca'].forEach(l => {
+(db[l] || []).forEach(x => { if (x.id === id && !x.sincronizado) { x.sincronizado = true; mudou = true; } });
+});
+if (mudou) saveDb(db);
+}
+function reenviarPendentes() {
+if (!syncAtivo()) return Promise.resolve(0);
+const fila = getQueue();
+if (!fila.length) { atualizarIndicador(); return Promise.resolve(0); }
+let enviados = 0;
+return fila.reduce((p, item) => p.then(restantes => enviarRegistro(item).then(ok => {
+if (ok) { enviados++; marcarSincronizado(item.id); return restantes; }
+restantes.push(item); return restantes;
+})), Promise.resolve([])).then(restantes => { setQueue(restantes); return enviados; });
+}
+function mesclarDaPlanilha(lista) {
+const porLista = { despesas: 'despesas', entradas: 'entradas', contracheques: 'contracheques', poupanca: 'poupanca' };
+let novos = 0;
+Object.keys(porLista).forEach(k => {
+const itens = Array.isArray(lista[k]) ? lista[k] : [];
+const ids = new Set((db[k] || []).map(x => x.id));
+itens.forEach(x => {
+if (x && x.id && !ids.has(x.id)) { db[k].push(Object.assign({}, x, { sincronizado: true })); ids.add(x.id); novos++; }
+});
+});
+saveDb(db);
+return novos;
+}
 const ORIGENS = { despesas: 'Despesas', entradas: 'Entradas', contracheques: 'Contracheques', poupanca: 'Poupança' };
 const CATEGORIAS = ['Farmácias','Padarias','Supermercados','Restaurantes/Lanchonetes','Refeições','Suplementos','Acordos','Combustível','Presentes','Cursos/Concursos','Uber','Outras'];
 const CATEGORIAS_ANTIGAS = ['Cafés da Manhã','Almoço','Jantar','Lanches'];
@@ -2041,6 +2123,7 @@ return { titulo: item.tipo + (item.justificativa ? ' · ' + item.justificativa :
 }
 function moveToTrash(list, item) {
 if (!Array.isArray(db.lixeira)) db.lixeira = [];
+registrarEnvio('exclusao', { id: item.id, origem: list, excluidoEm: todayISO(), item: item });
 db.lixeira.unshift({ id: uid(), origem: list, item: item, excluidoEm: todayISO() });
 db[list] = db[list].filter(x => x.id !== item.id);
 }
@@ -2400,6 +2483,9 @@ return ym + '-' + String(Math.min(dia, last)).padStart(2, '0');
 }
 
 function makeId() { return uid(); }
+function registrarLancamento(list, item) {
+registrarEnvio(list === 'despesas' ? 'despesa' : list === 'entradas' ? 'entrada' : list === 'contracheques' ? 'contracheque' : 'poupanca', Object.assign({ id: item.id }, item));
+}
 
 const FAB_TARGETS = {
 despesas: { card: 'cardDespesa', input: 'dValor' },
@@ -2519,18 +2605,22 @@ if (state.editing && state.editing.list === list) state.editing = null;
 function salvarEdicaoOuNovo(list, dados) {
 if (state.editing && state.editing.list === list) {
 const i = db[list].findIndex(x => x.id === state.editing.id);
-if (i >= 0) db[list][i] = Object.assign({}, db[list][i], dados);
+if (i >= 0) { db[list][i] = Object.assign({}, db[list][i], dados, { sincronizado: false }); registrarLancamento(list, db[list][i]); }
 state.editing = null;
 return 'edit';
 }
-db[list].unshift(Object.assign({ id: makeId() }, dados));
+const novo = Object.assign({ id: makeId(), sincronizado: false }, dados);
+db[list].unshift(novo);
+registrarLancamento(list, novo);
 return 'new';
 }
 
 function criarDespesasFixas(base) {
 const n = base.fixaTemp ? Math.max(1, base.fixaMeses) : 120;
 for (let i = 1; i < n; i++) {
-db.despesas.push(Object.assign({}, base, { id: makeId(), data: addMonths(base.data, i) }));
+const extra = Object.assign({}, base, { id: makeId(), data: addMonths(base.data, i), sincronizado: false });
+db.despesas.push(extra);
+registrarLancamento('despesas', extra);
 }
 }
 
@@ -2727,6 +2817,37 @@ renderAll();
 window.skipUI.toast('Excluído definitivamente.', { type: 'success' });
 });
 
+function bindSync() {
+const input = document.getElementById('syncUrl');
+input.value = getSyncUrl();
+document.getElementById('btnSyncTest').addEventListener('click', () => {
+const url = input.value.trim();
+if (!url) { setSyncStatus('Informe a URL do Web App.'); return; }
+setSyncStatus('Testando...');
+fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'acao=ping')
+.then(r => r.text()).then(() => { try { localStorage.setItem(SYNC_URL_KEY, url); localStorage.setItem(SYNC_ON_KEY, '1'); } catch (e) { /* ignora */ } setSyncStatus('Conectado'); atualizarIndicador(); })
+.catch(err => setSyncStatus('Erro de conexão: ' + (err && err.message ? err.message : 'verifique a URL e a internet.')));
+});
+document.getElementById('btnSyncPend').addEventListener('click', () => {
+if (!syncAtivo()) { setSyncStatus('Configure e teste a URL primeiro.'); return; }
+reenviarPendentes().then(n => { setSyncStatus(n + ' enviados. Restam ' + getQueue().length + ' pendentes.'); atualizarIndicador(); });
+});
+document.getElementById('btnSyncDown').addEventListener('click', () => {
+const url = getSyncUrl();
+if (!url) { setSyncStatus('Configure a URL primeiro.'); return; }
+setSyncStatus('Baixando...');
+fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'acao=listar')
+.then(r => r.json()).then(data => { const n = mesclarDaPlanilha(data); renderAll(); setSyncStatus(n + ' registros novos importados.'); })
+.catch(() => setSyncStatus('Não foi possível baixar os dados.'));
+});
+document.getElementById('btnSyncOff').addEventListener('click', () => {
+try { localStorage.setItem(SYNC_ON_KEY, '0'); } catch (e) { /* ignora */ }
+setSyncStatus('Sincronização desativada.');
+atualizarIndicador();
+});
+window.addEventListener('online', () => { reenviarPendentes().then(atualizarIndicador); });
+}
+
 document.getElementById('btnConfirmReset').addEventListener('click', () => {
 db = { despesas: [], entradas: [], contracheques: [], poupanca: [], poupancaInicial: { data: todayISO(), valor: 0 }, lixeira: [] };
 saveDb(db);
@@ -2866,7 +2987,10 @@ bindLock();
 setPrivacy(isPrivacy());
 db = loadDb();
 bindForms();
+bindSync();
 renderAll();
+atualizarIndicador();
+reenviarPendentes().then(atualizarIndicador);
 if (isAutenticado()) { esconderLock(); } else { mostrarLock(); }
 });
 })();
